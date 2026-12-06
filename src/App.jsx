@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import './App.css'
 import NewPools from './NewPools'
 import ThemeToggle from './ThemeToggle'
 import PriceChart from './PriceChart'
+import Toasts from './Toasts'
 
 const SOL = 'So11111111111111111111111111111111111111112'
 
@@ -47,20 +48,24 @@ function Card({ card, pinned, onPin, onClose }) {
       : flags.length < 3
       ? { text: 'Be careful', cls: 'warn' }
       : { text: 'High risk', cls: 'bad' }
+  const pct = flags.length === 0 ? 8 : Math.min(100, flags.length * 22)
 
   return (
     <div className="card">
       <div className="head">
-        {info?.image_url && <img src={info.image_url} alt="" />}
+        <div className="avatar">
+          {info?.image_url ? <img src={info.image_url} alt="" /> : (token.symbol || '?').charAt(0)}
+        </div>
         <div className="headtext">
           <h2>{token.name} <span>({token.symbol})</span></h2>
           <div className="price">{money(token.price_usd)}</div>
         </div>
-        <button className="pin" onClick={onPin}>{pinned ? 'Unpin' : 'Pin'}</button>
+        <button className="pin" onClick={onPin}>{pinned ? '★ Pinned' : '☆ Pin'}</button>
         <button className="closebtn" onClick={onClose} title="Close this card">✕</button>
       </div>
 
       <div className={'verdict ' + verdict.cls}>{verdict.text}</div>
+      <div className="meter"><i className={'m-' + verdict.cls} style={{ width: pct + '%' }} /></div>
       {flags.length > 0 && <ul>{flags.map((f) => <li key={f}>{f}</li>)}</ul>}
 
       <PriceChart addr={addr} />
@@ -85,6 +90,16 @@ export default function App() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [watch, setWatch] = useState(loadWatch)
+  const [toasts, setToasts] = useState([])
+  const [graveCount, setGraveCount] = useState(0)
+
+  const closeToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id))
+  }, [])
+
+  const pushToast = useCallback((t) => {
+    setToasts((prev) => [{ ...t, id: Date.now() + Math.random() }, ...prev].slice(0, 4))
+  }, [])
 
   function saveWatch(list) {
     setWatch(list)
@@ -131,25 +146,41 @@ export default function App() {
     }
   }
 
-    const NAV = [
+  const NAV = [
     ['pools', '📡 Pools'],
+    ['rugged', '💀 Rugged (' + graveCount + ')'],
     ['check', '🔍 Check'],
     ['watch', '⭐ Watchlist (' + watch.length + ')'],
   ]
 
   return (
     <div className="app">
-      <ThemeToggle />
-      <h1>Long Tail Radar</h1>
-      <p className="sub">Plain-English safety checks for Solana tokens.</p>
+      <Toasts
+        items={toasts}
+        onClose={closeToast}
+        onOpen={(t) => {
+          closeToast(t.id)
+          if (t.addr) openToken(t.addr)
+        }}
+      />
 
-      <div className="mainnav">
+      <header className="top">
+        <div className="brand"><span className="logo">◉</span> Long Tail Radar</div>
+        <ThemeToggle />
+      </header>
+
+      <section className="hero">
+        <h1>Spot the <span className="grad">long tail</span> before it rugs.</h1>
+        <p className="sub">Plain-English safety checks for brand-new Solana tokens.</p>
+      </section>
+
+      <nav className="mainnav">
         {NAV.map(([v, label]) => (
           <button key={v} className={'tab' + (view === v ? ' on' : '')} onClick={() => setView(v)}>
             {label}
           </button>
         ))}
-      </div>
+      </nav>
 
       {view === 'check' && (
         <div>
@@ -157,7 +188,7 @@ export default function App() {
             <input
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              placeholder="Solana token address"
+              placeholder="Paste a Solana token address"
             />
             <button onClick={() => check()} disabled={loading}>
               {loading ? 'Checking...' : 'Check token'}
@@ -171,10 +202,10 @@ export default function App() {
           )}
 
           {cards.length === 0 && !loading && (
-            <p className="meta">No cards open. Paste an address above, or pick a pool from the Pools tab.</p>
+            <div className="empty">No cards open. Paste an address above, or pick a pool from the Pools tab.</div>
           )}
 
-                    <div className="cards">
+          <div className="cards">
             {cards.map((c) => (
               <Card
                 key={c.addr}
@@ -188,17 +219,20 @@ export default function App() {
         </div>
       )}
 
-      <div style={{ display: view === 'pools' ? 'block' : 'none' }}>
-        <NewPools onPick={openToken} />
+      <div style={{ display: view === 'pools' || view === 'rugged' ? 'block' : 'none' }}>
+  <NewPools onPick={openToken} onToast={pushToast} mode={view} onGrave={setGraveCount} />
       </div>
 
       {view === 'watch' && (
         <div className="watch">
           <h2>Your watchlist</h2>
-          {watch.length === 0 && <p className="meta">Nothing pinned yet. Open a card on the Check tab, then click Pin.</p>}
+          {watch.length === 0 && (
+            <div className="empty">Nothing pinned yet. Open a card on the Check tab, then click Pin.</div>
+          )}
           {watch.map((w) => (
             <div className="pool" key={w.addr} onClick={() => openToken(w.addr)}>
-              <b>{w.name} ({w.symbol})</b>
+              <div className="pavatar">{(w.symbol || w.name || '?').charAt(0)}</div>
+              <div className="pmain"><b>{w.name} ({w.symbol})</b></div>
               <button
                 className="small"
                 onClick={(e) => { e.stopPropagation(); saveWatch(watch.filter((x) => x.addr !== w.addr)) }}
