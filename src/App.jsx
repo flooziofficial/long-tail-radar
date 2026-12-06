@@ -4,6 +4,7 @@ import NewPools from './NewPools'
 import ThemeToggle from './ThemeToggle'
 import PriceChart from './PriceChart'
 import Toasts from './Toasts'
+import CopyAddr from './CopyAddr'
 
 const SOL = 'So11111111111111111111111111111111111111112'
 
@@ -63,6 +64,8 @@ function Card({ card, pinned, onPin, onClose }) {
         <button className="pin" onClick={onPin}>{pinned ? '★ Pinned' : '☆ Pin'}</button>
         <button className="closebtn" onClick={onClose} title="Close this card">✕</button>
       </div>
+
+      <div className="fulladdr"><CopyAddr addr={addr} full /></div>
 
       <div className={'verdict ' + verdict.cls}>{verdict.text}</div>
       <div className="meter"><i className={'m-' + verdict.cls} style={{ width: pct + '%' }} /></div>
@@ -220,7 +223,7 @@ export default function App() {
       )}
 
       <div style={{ display: view === 'pools' || view === 'rugged' ? 'block' : 'none' }}>
-  <NewPools onPick={openToken} onToast={pushToast} mode={view} onGrave={setGraveCount} />
+        <NewPools onPick={openToken} onToast={pushToast} mode={view} onGrave={setGraveCount} />
       </div>
 
       {view === 'watch' && (
@@ -232,7 +235,10 @@ export default function App() {
           {watch.map((w) => (
             <div className="pool" key={w.addr} onClick={() => openToken(w.addr)}>
               <div className="pavatar">{(w.symbol || w.name || '?').charAt(0)}</div>
-              <div className="pmain"><b>{w.name} ({w.symbol})</b></div>
+              <div className="pmain">
+                <b>{w.name} ({w.symbol})</b>
+                <CopyAddr addr={w.addr} />
+              </div>
               <button
                 className="small"
                 onClick={(e) => { e.stopPropagation(); saveWatch(watch.filter((x) => x.addr !== w.addr)) }}

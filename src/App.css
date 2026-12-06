@@ -281,3 +281,9 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in sr
 @keyframes flashfade { from { opacity: 1; } to { opacity: 0; } }
 
 .deadhead::before { background: var(--red) !important; animation: none !important; box-shadow: none !important; content: "💀" !important; width: auto !important; height: auto !important; background: none !important; }
+.addr { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; max-width: 100%; }
+.addr code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--dim); word-break: break-all; }
+.copy { padding: 3px 9px; font-size: 11px; font-weight: 600; background: var(--panel2); color: var(--text); border: 1px solid var(--line); box-shadow: none; flex: none; }
+.copy:hover { transform: none; box-shadow: none; border-color: var(--accent); }
+.fulladdr { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+.fulladdr .addr { margin: 0; }
