@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/cg/:path*", "destination": "/api/cg/:path*" }
+  ]
+}
