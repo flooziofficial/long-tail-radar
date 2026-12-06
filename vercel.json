@@ -1,5 +1,5 @@
 {
   "rewrites": [
-    { "source": "/cg/:path*", "destination": "/api/proxy?path=:path*" }
+    { "source": "/cg/(.*)", "destination": "/api/proxy?path=$1" }
   ]
 }
