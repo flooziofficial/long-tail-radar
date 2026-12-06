@@ -94,6 +94,7 @@ export default function App() {
   const [error, setError] = useState('')
   const [watch, setWatch] = useState(loadWatch)
   const [toasts, setToasts] = useState([])
+  const [log, setLog] = useState([])
   const [graveCount, setGraveCount] = useState(0)
 
   const closeToast = useCallback((id) => {
@@ -101,7 +102,9 @@ export default function App() {
   }, [])
 
   const pushToast = useCallback((t) => {
-    setToasts((prev) => [{ ...t, id: Date.now() + Math.random() }, ...prev].slice(0, 4))
+    const id = Date.now() + Math.random()
+    setToasts((prev) => [{ ...t, id }, ...prev].slice(0, 4))
+    setLog((prev) => [{ ...t, id, at: new Date().toLocaleTimeString() }, ...prev].slice(0, 15))
   }, [])
 
   function saveWatch(list) {
@@ -158,15 +161,6 @@ export default function App() {
 
   return (
     <div className="app">
-      <Toasts
-        items={toasts}
-        onClose={closeToast}
-        onOpen={(t) => {
-          closeToast(t.id)
-          if (t.addr) openToken(t.addr)
-        }}
-      />
-
       <header className="top">
         <div className="brand"><span className="logo">◉</span> Long Tail Radar</div>
         <ThemeToggle />
@@ -177,78 +171,119 @@ export default function App() {
         <p className="sub">Plain-English safety checks for brand-new Solana tokens.</p>
       </section>
 
-      <nav className="mainnav">
-        {NAV.map(([v, label]) => (
-          <button key={v} className={'tab' + (view === v ? ' on' : '')} onClick={() => setView(v)}>
-            {label}
-          </button>
-        ))}
-      </nav>
+      <div className="layout">
+        <main className="maincol">
+          <nav className="mainnav">
+            {NAV.map(([v, label]) => (
+              <button key={v} className={'tab' + (view === v ? ' on' : '')} onClick={() => setView(v)}>
+                {label}
+              </button>
+            ))}
+          </nav>
 
-      {view === 'check' && (
-        <div>
-          <div className="row">
-            <input
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder="Paste a Solana token address"
-            />
-            <button onClick={() => check()} disabled={loading}>
-              {loading ? 'Checking...' : 'Check token'}
-            </button>
+          {view === 'check' && (
+            <div>
+              <div className="row">
+                <input
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="Paste a Solana token address"
+                />
+                <button onClick={() => check()} disabled={loading}>
+                  {loading ? 'Checking...' : 'Check token'}
+                </button>
+              </div>
+
+              {error && <p className="error">{error}</p>}
+
+              {cards.length > 1 && (
+                <button className="small clearall" onClick={() => setCards([])}>Clear all cards</button>
+              )}
+
+              {cards.length === 0 && !loading && (
+                <div className="empty">No cards open. Paste an address above, or pick a pool from the Pools tab.</div>
+              )}
+
+              <div className="cards">
+                {cards.map((c) => (
+                  <Card
+                    key={c.addr}
+                    card={c}
+                    pinned={watch.some((w) => w.addr === c.addr)}
+                    onPin={() => togglePin(c)}
+                    onClose={() => closeCard(c.addr)}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div style={{ display: view === 'pools' || view === 'rugged' ? 'block' : 'none' }}>
+            <NewPools onPick={openToken} onToast={pushToast} mode={view} onGrave={setGraveCount} />
           </div>
 
-          {error && <p className="error">{error}</p>}
-
-          {cards.length > 1 && (
-            <button className="small clearall" onClick={() => setCards([])}>Clear all cards</button>
+          {view === 'watch' && (
+            <div className="watch">
+              <h2>Your watchlist</h2>
+              {watch.length === 0 && (
+                <div className="empty">Nothing pinned yet. Open a card on the Check tab, then click Pin.</div>
+              )}
+              {watch.map((w) => (
+                <div className="pool" key={w.addr} onClick={() => openToken(w.addr)}>
+                  <div className="pavatar">{(w.symbol || w.name || '?').charAt(0)}</div>
+                  <div className="pmain">
+                    <b>{w.name} ({w.symbol})</b>
+                    <CopyAddr addr={w.addr} />
+                  </div>
+                  <button
+                    className="small"
+                    onClick={(e) => { e.stopPropagation(); saveWatch(watch.filter((x) => x.addr !== w.addr)) }}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
           )}
+        </main>
 
-          {cards.length === 0 && !loading && (
-            <div className="empty">No cards open. Paste an address above, or pick a pool from the Pools tab.</div>
-          )}
+        <aside className="side">
+          <div className="sidehead">
+            <span>🔔 Live alerts</span>
+            {log.length > 0 && (
+              <button className="small" onClick={() => setLog([])}>Clear</button>
+            )}
+          </div>
 
-          <div className="cards">
-            {cards.map((c) => (
-              <Card
-                key={c.addr}
-                card={c}
-                pinned={watch.some((w) => w.addr === c.addr)}
-                onPin={() => togglePin(c)}
-                onClose={() => closeCard(c.addr)}
-              />
+          <Toasts
+            items={toasts}
+            onClose={closeToast}
+            onOpen={(t) => {
+              closeToast(t.id)
+              if (t.addr) openToken(t.addr)
+            }}
+          />
+
+          <div className="alertlog">
+            {log.length === 0 && (
+              <div className="empty">Alerts for new pools and likely rugs appear here.</div>
+            )}
+            {log.map((l) => (
+              <div
+                key={l.id}
+                className={'logrow ' + l.kind}
+                onClick={() => l.addr && openToken(l.addr)}
+              >
+                <span>{l.kind === 'rug' ? '💀' : '🚨'}</span>
+                <div className="logtext">
+                  <b>{l.title}</b>
+                  <div className="meta">{l.at}</div>
+                </div>
+              </div>
             ))}
           </div>
-        </div>
-      )}
-
-      <div style={{ display: view === 'pools' || view === 'rugged' ? 'block' : 'none' }}>
-        <NewPools onPick={openToken} onToast={pushToast} mode={view} onGrave={setGraveCount} />
+        </aside>
       </div>
-
-      {view === 'watch' && (
-        <div className="watch">
-          <h2>Your watchlist</h2>
-          {watch.length === 0 && (
-            <div className="empty">Nothing pinned yet. Open a card on the Check tab, then click Pin.</div>
-          )}
-          {watch.map((w) => (
-            <div className="pool" key={w.addr} onClick={() => openToken(w.addr)}>
-              <div className="pavatar">{(w.symbol || w.name || '?').charAt(0)}</div>
-              <div className="pmain">
-                <b>{w.name} ({w.symbol})</b>
-                <CopyAddr addr={w.addr} />
-              </div>
-              <button
-                className="small"
-                onClick={(e) => { e.stopPropagation(); saveWatch(watch.filter((x) => x.addr !== w.addr)) }}
-              >
-                Remove
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
 
       <p className="foot">Data by CoinGecko API. Not financial advice.</p>
     </div>

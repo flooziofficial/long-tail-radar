@@ -286,4 +286,51 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in sr
 .copy { padding: 3px 9px; font-size: 11px; font-weight: 600; background: var(--panel2); color: var(--text); border: 1px solid var(--line); box-shadow: none; flex: none; }
 .copy:hover { transform: none; box-shadow: none; border-color: var(--accent); }
 .fulladdr { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
-.fulladdr .addr { margin: 0; }
+.fulladdr .addr { margin: 0; }\
+.layout { display: block; }
+.sidehead { display: none; }
+.alertlog { display: none; }
+
+@media (min-width: 1000px) {
+  .app { max-width: none; padding: 0 clamp(20px, 3vw, 48px) 70px; }
+  .top { margin: 0 calc(-1 * clamp(20px, 3vw, 48px)); padding-left: clamp(20px, 3vw, 48px); padding-right: clamp(20px, 3vw, 48px); }
+
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 32px;
+    align-items: start;
+  }
+  .mainnav { margin-top: 12px; }
+
+  .side {
+    position: sticky;
+    top: 84px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 12px;
+    padding: 16px;
+    max-height: calc(100vh - 104px);
+    overflow-y: auto;
+    border-radius: 22px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    backdrop-filter: var(--blur);
+    box-shadow: var(--shadow);
+  }
+  .sidehead { display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 15px; }
+
+  /* alerts live inside the side panel, so they never cover the page */
+  .toasts { position: static; top: auto; right: auto; left: auto; width: 100%; }
+
+  .alertlog { display: flex; flex-direction: column; gap: 6px; }
+  .logrow { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); cursor: pointer; transition: border-color 0.15s; }
+  .logrow:hover { border-color: var(--accent); }
+  .logrow.rug { border-color: color-mix(in srgb, var(--red) 40%, var(--line)); }
+  .logtext { min-width: 0; }
+  .logtext b { display: block; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .logtext .meta { margin: 2px 0 0; font-size: 11px; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 22px; align-items: start; }
+}

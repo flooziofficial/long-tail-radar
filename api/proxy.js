@@ -26,7 +26,7 @@ export default async function handler(req, res) {
     const r = await fetch(url, { headers: { 'x-cg-pro-api-key': key } })
     const body = await r.text()
     res.setHeader('Content-Type', 'application/json')
-    res.setHeader('Cache-Control', 's-maxage=15, stale-while-revalidate=30')
+    res.setHeader('Cache-Control', 's-maxage=5')
     res.status(r.status).send(body)
   } catch {
     res.status(502).json({ error: 'Could not reach CoinGecko.' })

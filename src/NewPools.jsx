@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import CopyAddr from './CopyAddr'
 
 const MIN_ALERT_LIQ = 5000
+const REFRESH_MS = 15000
+const MAX_SAVED = 500
+const MAX_SHOWN = 200
 const TABS = [
+  ['all', 'All'],
   ['new', 'New'],
   ['high', 'High volume'],
   ['low', 'Low volume'],
@@ -61,6 +65,9 @@ export default function NewPools({ onPick, onToast, mode, onGrave }) {
   const [updated, setUpdated] = useState('')
   const [graveyard, setGraveyard] = useState(() => load('graveyard', []))
 
+  const archiveRef = useRef(load('archive', {}))
+  const [archiveCount, setArchiveCount] = useState(Object.keys(archiveRef.current).length)
+
   const seen = useRef(new Set())
   const tracked = useRef(load('tracked', {}))
   const graveRef = useRef(graveyard)
@@ -70,6 +77,37 @@ export default function NewPools({ onPick, onToast, mode, onGrave }) {
   useEffect(() => {
     if (onGrave) onGrave(graveyard.length)
   }, [graveyard.length, onGrave])
+
+  function remember(list) {
+    const a = archiveRef.current
+    list.forEach((p) => {
+      const at = p.attributes
+      const token = tokenOf(p)
+      if (!token || !at.address) return
+      a[at.address] = {
+        name: at.name,
+        token,
+        created: at.pool_created_at,
+        liq: at.reserve_in_usd,
+        vol: at.volume_usd?.h24,
+      }
+    })
+    const keys = Object.keys(a)
+    if (keys.length > MAX_SAVED) {
+      keys
+        .sort((x, y) => new Date(a[x].created) - new Date(a[y].created))
+        .slice(0, keys.length - MAX_SAVED)
+        .forEach((k) => delete a[k])
+    }
+    save('archive', a)
+    setArchiveCount(Object.keys(a).length)
+  }
+
+  function clearArchive() {
+    archiveRef.current = {}
+    save('archive', {})
+    setArchiveCount(0)
+  }
 
   function addRugs(entries, quiet) {
     const current = graveRef.current
@@ -151,7 +189,7 @@ export default function NewPools({ onPick, onToast, mode, onGrave }) {
       .slice(0, 30)
     if (due.length === 0) return
     try {
-      const r = await fetch('/cg/onchain/networks/solana/pools/multi/' + due.join(','))
+      const r = await fetch('/cg/onchain/networks/solana/pools/multi/' + due.join(','), { cache: 'no-store' })
       if (!r.ok) return
       const j = await r.json()
       const rows = j.data || []
@@ -188,7 +226,7 @@ export default function NewPools({ onPick, onToast, mode, onGrave }) {
   useEffect(() => {
     let cancelled = false
     const getJson = (path) =>
-      fetch('/cg/onchain/networks/solana/' + path).then((r) => {
+      fetch('/cg/onchain/networks/solana/' + path, { cache: 'no-store' }).then((r) => {
         if (!r.ok) throw new Error('Could not load pools.')
         return r.json()
       })
@@ -206,6 +244,8 @@ export default function NewPools({ onPick, onToast, mode, onGrave }) {
             .forEach(notifyNew)
         }
         newList.forEach((p) => seen.current.add(p.id))
+        remember(newList)
+        if (trending) remember(trending.data || [])
         processNew(newList, quiet)
         checkTracked()
         setPools(wantTrending ? trending.data || [] : newList)
@@ -226,9 +266,17 @@ export default function NewPools({ onPick, onToast, mode, onGrave }) {
 
   useEffect(() => {
     if (!auto) return
-    const id = setInterval(() => setTick((t) => t + 1), 30000)
+    const id = setInterval(() => setTick((t) => t + 1), REFRESH_MS)
     return () => clearInterval(id)
   }, [auto])
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') setTick((t) => t + 1)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
 
   function toggleAlerts() {
     const next = !alertsOn
@@ -255,15 +303,32 @@ export default function NewPools({ onPick, onToast, mode, onGrave }) {
     setLoading(true)
   }
 
+  let list = [...pools]
+  if (tab === 'all') {
+    list = Object.entries(archiveRef.current)
+      .map(([addr, e]) => ({
+        id: 'solana_' + addr,
+        attributes: {
+          name: e.name,
+          address: addr,
+          pool_created_at: e.created,
+          reserve_in_usd: e.liq,
+          volume_usd: { h24: e.vol },
+        },
+        relationships: { base_token: { data: { id: 'solana_' + e.token } } },
+      }))
+      .sort((a, b) => new Date(b.attributes.pool_created_at) - new Date(a.attributes.pool_created_at))
+  }
+  if (tab === 'high') list.sort((a, b) => vol(b) - vol(a))
+  if (tab === 'low') list = list.filter((p) => vol(p) > 0).sort((a, b) => vol(a) - vol(b))
+
   const nameCount = {}
-  pools.forEach((p) => {
+  list.forEach((p) => {
     const n = p.attributes.name
     nameCount[n] = (nameCount[n] || 0) + 1
   })
-
-  let list = [...pools]
-  if (tab === 'high') list.sort((a, b) => vol(b) - vol(a))
-  if (tab === 'low') list = list.filter((p) => vol(p) > 0).sort((a, b) => vol(a) - vol(b))
+  const rugSet = new Set(graveyard.map((g) => g.pool))
+  const shown = tab === 'all' ? list.slice(0, MAX_SHOWN) : list
 
   if (mode === 'rugged') {
     return (
@@ -317,22 +382,26 @@ export default function NewPools({ onPick, onToast, mode, onGrave }) {
       <div className="tabs">
         {TABS.map(([v, label]) => (
           <button key={v} className={'tab' + (tab === v ? ' on' : '')} onClick={() => pickTab(v)}>
-            {label}
+            {v === 'all' ? label + ' (' + archiveCount + ')' : label}
           </button>
         ))}
       </div>
 
       {updated && (
-        <p className="meta">Updated {updated}{auto ? ' · refreshes every 30s' : ''}</p>
+        <p className="meta">
+          Updated {updated}{auto ? ' · refreshes every ' + REFRESH_MS / 1000 + 's' : ''}
+          {tab === 'all' ? ' · every pool this app has seen in this browser' : ''}
+        </p>
       )}
       {error && <p className="error">{error}</p>}
 
-      {loading && list.length === 0 && [0, 1, 2, 3].map((i) => <div className="skel" key={i} />)}
-      {list.map((p) => {
+      {loading && shown.length === 0 && [0, 1, 2, 3].map((i) => <div className="skel" key={i} />)}
+      {shown.map((p) => {
         const a = p.attributes
         const liq = Number(a.reserve_in_usd)
         const mins = (Date.now() - new Date(a.pool_created_at).getTime()) / 60000
         const tags = []
+        if (rugSet.has(a.address)) tags.push('Likely rugged')
         if (mins < 60) tags.push('Brand new')
         if (nameCount[a.name] > 1) tags.push('Name shared by several pools')
         if (!isFinite(liq) || liq === 0) tags.push('Liquidity not indexed yet')
@@ -350,14 +419,20 @@ export default function NewPools({ onPick, onToast, mode, onGrave }) {
             </div>
             <div className="tags">
               {tags.map((t) => (
-                <span key={t} className={t === 'Brand new' ? 'hot' : ''}>{t}</span>
+                <span key={t} className={t === 'Brand new' ? 'hot' : t === 'Likely rugged' ? 'dead' : ''}>{t}</span>
               ))}
             </div>
           </div>
         )
       })}
-      {!loading && list.length === 0 && !error && (
+      {!loading && shown.length === 0 && !error && (
         <p className="meta">Nothing to show here right now.</p>
+      )}
+      {tab === 'all' && list.length > MAX_SHOWN && (
+        <p className="meta">Showing the newest {MAX_SHOWN} of {list.length} saved pools.</p>
+      )}
+      {tab === 'all' && archiveCount > 0 && (
+        <button className="small clearall" onClick={clearArchive}>Clear saved history</button>
       )}
     </div>
   )
